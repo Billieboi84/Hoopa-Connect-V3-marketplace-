@@ -4,6 +4,7 @@ import { storage } from "./storage";
 import { api } from "@shared/routes";
 import { z } from "zod";
 import { setupAuth, registerAuthRoutes, isAuthenticated } from "./replit_integrations/auth";
+import { registerObjectStorageRoutes } from "./replit_integrations/object_storage";
 
 export async function registerRoutes(
   httpServer: Server,
@@ -12,6 +13,9 @@ export async function registerRoutes(
   // Setup Auth
   await setupAuth(app);
   registerAuthRoutes(app);
+  
+  // Setup Object Storage
+  registerObjectStorageRoutes(app);
 
   // Products Routes
   app.get(api.products.list.path, async (req, res) => {
@@ -113,26 +117,6 @@ export async function registerRoutes(
       }
       throw err;
     }
-  });
-
-  // Seeding endpoint (for demo purposes)
-  app.post("/api/seed", async (req, res) => {
-    // Check if products exist
-    const existing = await storage.getProducts();
-    if (existing.length > 0) {
-      return res.json({ message: "Database already seeded" });
-    }
-
-    // Since we need valid user IDs for sellers, we can't easily seed realistic data 
-    // without creating users first. 
-    // In a real scenario, we'd check for a test user or create one.
-    // For now, let's just skip automatic seeding if no users exist, 
-    // or assume the first logged in user can trigger this.
-    
-    // Actually, I can use the authStorage to create a dummy user if needed, 
-    // but auth uses external IDs.
-    
-    res.json({ message: "Please log in and create products manually to populate the marketplace." });
   });
 
   return httpServer;
