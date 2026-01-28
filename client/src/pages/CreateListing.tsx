@@ -9,10 +9,11 @@ import { Textarea } from "@/components/ui/textarea";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Loader2, ImagePlus } from "lucide-react";
+import { Loader2, ImagePlus, X } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { z } from "zod";
+import { ObjectUploader } from "@/components/ObjectUploader";
 
 const CATEGORIES = ["Cars", "Tools", "Furniture", "Artwork", "Electronics", "Other"];
 
@@ -25,6 +26,7 @@ export default function CreateListing() {
   const { user, isLoading: authLoading } = useAuth();
   const [, setLocation] = useLocation();
   const createProduct = useCreateProduct();
+  const [uploadedImages, setUploadedImages] = useState<string[]>([]);
 
   // Redirect if not logged in
   useEffect(() => {
@@ -47,17 +49,27 @@ export default function CreateListing() {
   });
 
   function onSubmit(data: z.infer<typeof formSchema>) {
-    // For MVP, we're putting a placeholder image if none provided
-    // Ideally this would be a file upload returning a URL
     const payload = {
       ...data,
-      images: ["https://images.unsplash.com/photo-1550751827-4bd374c3f58b?auto=format&fit=crop&q=80&w=2070"], // Placeholder logic
+      images: uploadedImages.length > 0 ? uploadedImages : ["https://images.unsplash.com/photo-1550751827-4bd374c3f58b?auto=format&fit=crop&q=80&w=2070"],
     };
     
     createProduct.mutate(payload, {
       onSuccess: () => setLocation("/marketplace"),
     });
   }
+
+  const handleUploadComplete = (result: any) => {
+    const newImages = result.successful.map((file: any) => {
+      // The objectPath from the request-url endpoint
+      return file.response.body.objectPath;
+    });
+    setUploadedImages((prev) => [...prev, ...newImages]);
+  };
+
+  const removeImage = (index: number) => {
+    setUploadedImages((prev) => prev.filter((_, i) => i !== index));
+  };
 
   if (authLoading || !user) return null;
 
@@ -159,15 +171,47 @@ export default function CreateListing() {
                 )}
               />
 
-              {/* Image Upload Placeholder */}
-              <div className="border-2 border-dashed border-white/10 rounded-xl p-8 text-center hover:border-primary/50 transition-colors cursor-pointer bg-background/20">
-                <div className="flex flex-col items-center gap-2 text-muted-foreground">
-                  <div className="h-12 w-12 rounded-full bg-background flex items-center justify-center mb-2">
-                    <ImagePlus className="w-6 h-6" />
-                  </div>
-                  <p className="font-medium">Upload Photos</p>
-                  <p className="text-xs">Drag and drop or click to upload</p>
-                  <p className="text-xs text-primary mt-2">* MVP: Using placeholder image</p>
+              <div className="space-y-4">
+                <FormLabel>Photos</FormLabel>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+                  {uploadedImages.map((img, index) => (
+                    <div key={img} className="relative aspect-square rounded-xl overflow-hidden border border-white/10 group">
+                      <img src={img} alt={`Upload ${index + 1}`} className="w-full h-full object-cover" />
+                      <button
+                        type="button"
+                        onClick={() => removeImage(index)}
+                        className="absolute top-2 right-2 p-1 rounded-full bg-black/50 text-white opacity-0 group-hover:opacity-100 transition-opacity"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+                  ))}
+                  
+                  <ObjectUploader
+                    maxNumberOfFiles={5}
+                    onGetUploadParameters={async (file) => {
+                      const res = await fetch("/api/uploads/request-url", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({
+                          name: file.name,
+                          size: file.size,
+                          contentType: file.type,
+                        }),
+                      });
+                      const { uploadURL } = await res.json();
+                      return {
+                        method: "PUT",
+                        url: uploadURL,
+                        headers: { "Content-Type": file.type || "application/octet-stream" },
+                      };
+                    }}
+                    onComplete={handleUploadComplete}
+                    buttonClassName="aspect-square w-full h-full flex-col border-2 border-dashed border-white/10 rounded-xl bg-background/20 hover:border-primary/50 transition-colors"
+                  >
+                    <ImagePlus className="w-6 h-6 mb-2 text-muted-foreground" />
+                    <span className="text-xs text-muted-foreground">Add Photo</span>
+                  </ObjectUploader>
                 </div>
               </div>
 
@@ -196,3 +240,4 @@ export default function CreateListing() {
     </div>
   );
 }
+
